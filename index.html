@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Associative Learning Experiment — Beesley et al. (2015)</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #14141f;
+    --surface2: #1e1e2e;
+    --border: #2a2a3e;
+    --text: #e0e0ec;
+    --text-dim: #8888a0;
+    --accent: #6c8cff;
+    --accent2: #ff6c8c;
+    --correct: #4cdb8c;
+    --incorrect: #ff5c6c;
+    --yellow: #ffd066;
+    --warn: #ff5c6c;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family:'IBM Plex Sans',sans-serif; background:var(--bg); color:var(--text);
+    min-height:100vh; display:flex; justify-content:center; align-items:center;
+  }
+  #app {
+    width:100%; max-width:1100px; min-height:100vh;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    position:relative; padding:20px;
+  }
+  .screen { display:none; width:100%; max-width:920px; }
+  .screen.active { display:flex; flex-direction:column; align-items:center; }
+
+  /* ---- TERMINATE OVERLAY ---- */
+  #terminate-btn {
+    position:fixed; top:14px; right:18px; z-index:9999;
+    font-family:'IBM Plex Mono',monospace; font-size:11px; font-weight:600;
+    padding:7px 16px; border:1px solid var(--warn); background:rgba(10,10,15,0.92);
+    color:var(--warn); border-radius:6px; cursor:pointer;
+    transition:all 0.2s; display:none; backdrop-filter:blur(8px);
+    letter-spacing:0.5px;
+  }
+  #terminate-btn:hover { background:var(--warn); color:#fff; }
+
+  /* ---- TERMINATE CONFIRM MODAL ---- */
+  #terminate-modal {
+    display:none; position:fixed; inset:0; z-index:10000;
+    background:rgba(0,0,0,0.7); backdrop-filter:blur(4px);
+    justify-content:center; align-items:center;
+  }
+  #terminate-modal.active { display:flex; }
+  .modal-box {
+    background:var(--surface); border:1px solid var(--warn); border-radius:14px;
+    padding:32px; max-width:400px; text-align:center;
+  }
+  .modal-box h3 { font-family:'IBM Plex Mono',monospace; font-size:16px; margin-bottom:12px; color:var(--warn); }
+  .modal-box p { font-size:14px; color:var(--text-dim); margin-bottom:20px; line-height:1.6; }
+  .modal-btns { display:flex; gap:12px; justify-content:center; }
+
+  /* ---- CONFIG ---- */
+  #config-screen { gap:20px; max-height:100vh; overflow-y:auto; padding:30px 10px; }
+  #config-screen h1 {
+    font-family:'IBM Plex Mono',monospace; font-size:26px; font-weight:600;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  .config-subtitle { font-size:13px; color:var(--text-dim); margin-top:-8px; text-align:center; max-width:650px; line-height:1.5; }
+  .config-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; width:100%; max-width:820px; }
+  .config-card {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:12px; padding:20px;
+  }
+  .config-card.full-width { grid-column:1/-1; }
+  .config-card h3 {
+    font-family:'IBM Plex Mono',monospace; font-size:12px; font-weight:600;
+    color:var(--accent); text-transform:uppercase; letter-spacing:1px; margin-bottom:6px;
+  }
+  .config-card .card-desc {
+    font-size:12px; color:var(--text-dim); margin-bottom:14px; line-height:1.5;
+    border-bottom:1px solid var(--border); padding-bottom:10px;
+  }
+  .field { margin-bottom:12px; }
+  .field:last-child { margin-bottom:0; }
+  .field label { display:block; font-size:13px; color:var(--text-dim); margin-bottom:4px; }
+  .field input,.field select {
+    width:100%; padding:8px 12px; background:var(--surface2);
+    border:1px solid var(--border); border-radius:6px;
+    color:var(--text); font-family:'IBM Plex Mono',monospace; font-size:13px;
+    outline:none; transition:border-color 0.2s;
+  }
+  .field input:focus { border-color:var(--accent); }
+  .field .hint { font-size:11px; color:var(--text-dim); margin-top:3px; opacity:0.7; }
+  .compound-table { width:100%; border-collapse:collapse; font-size:13px; font-family:'IBM Plex Mono',monospace; }
+  .compound-table th {
+    text-align:left; padding:6px 8px; color:var(--text-dim);
+    border-bottom:1px solid var(--border); font-weight:500; font-size:11px;
+    text-transform:uppercase; letter-spacing:0.5px;
+  }
+  .compound-table td { padding:5px 8px; border-bottom:1px solid rgba(42,42,62,0.4); }
+  .compound-table input {
+    width:60px; padding:4px 6px; background:var(--surface2);
+    border:1px solid var(--border); border-radius:4px;
+    color:var(--text); font-family:'IBM Plex Mono',monospace; font-size:12px;
+    text-align:center; outline:none;
+  }
+  .compound-table input:focus { border-color:var(--accent); }
+  .tag-certain { color:var(--correct); font-size:10px; font-weight:600; }
+  .tag-uncertain { color:var(--yellow); font-size:10px; font-weight:600; }
+
+  /* ---- BUTTONS ---- */
+  .btn {
+    font-family:'IBM Plex Mono',monospace; font-size:14px; font-weight:500;
+    padding:12px 32px; border:1px solid var(--accent); background:transparent;
+    color:var(--accent); border-radius:8px; cursor:pointer;
+    transition:all 0.2s; letter-spacing:0.5px;
+  }
+  .btn:hover { background:var(--accent); color:var(--bg); }
+  .btn-primary { background:var(--accent); color:var(--bg); }
+  .btn-primary:hover { background:#8cacff; }
+  .btn-sm { font-size:12px; padding:8px 18px; }
+  .btn-danger { border-color:var(--warn); color:var(--warn); }
+  .btn-danger:hover { background:var(--warn); color:#fff; }
+  .btn-row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:center; }
+
+  /* ---- INSTRUCTIONS ---- */
+  #instructions-screen { gap:24px; text-align:center; }
+  #instructions-screen h1 {
+    font-family:'IBM Plex Mono',monospace; font-size:28px; font-weight:600;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  .instructions-box {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:32px; text-align:left; line-height:1.7; max-width:700px;
+    font-size:15px; color:var(--text-dim);
+  }
+  .instructions-box p { margin-bottom:14px; }
+  .instructions-box strong { color:var(--text); font-weight:600; }
+
+  /* ---- PRACTICE NOTICE ---- */
+  .practice-banner {
+    font-family:'IBM Plex Mono',monospace; font-size:12px; font-weight:600;
+    color:var(--yellow); background:rgba(255,208,102,0.08);
+    border:1px solid rgba(255,208,102,0.25); border-radius:6px;
+    padding:6px 16px; letter-spacing:1px; text-transform:uppercase;
+  }
+
+  /* ---- FIXATION ---- */
+  #fixation-screen { justify-content:center; align-items:center; height:80vh; }
+  .fixation-cross { font-family:'IBM Plex Mono',monospace; font-size:48px; color:var(--text-dim); user-select:none; }
+
+  /* ---- TRIAL ---- */
+  #trial-screen { height:90vh; justify-content:space-between; padding:20px 0; user-select:none; }
+  .trial-header { display:flex; justify-content:space-between; width:100%; align-items:center; }
+  .trial-info { font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-dim); }
+  .cue-area { display:flex; justify-content:center; gap:120px; width:100%; padding:20px 0; }
+  .cue-container {
+    width:200px; height:160px; background:#fff; border-radius:12px;
+    display:flex; align-items:center; justify-content:center;
+    border:3px solid transparent; transition:border-color 0.2s; overflow:hidden;
+  }
+  .cue-container canvas { width:180px; height:140px; }
+  .goo-area { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .outcome-area { display:flex; justify-content:center; gap:80px; width:100%; padding:10px 0; }
+  .outcome-btn {
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    cursor:pointer; padding:12px; border-radius:12px;
+    border:2px solid var(--border); transition:all 0.15s; background:var(--surface);
+  }
+  .outcome-btn:hover { border-color:var(--accent); background:var(--surface2); }
+  .outcome-btn.selected { border-color:var(--accent); background:var(--surface2); }
+  .outcome-btn canvas { width:100px; height:100px; }
+  .outcome-label { font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-dim); }
+  .confirm-area { display:flex; justify-content:center; padding:10px 0; }
+
+  /* ---- FEEDBACK ---- */
+  #feedback-screen { height:90vh; justify-content:space-between; padding:20px 0; }
+  .feedback-text { font-family:'IBM Plex Mono',monospace; font-size:22px; font-weight:600; text-align:center; padding:16px 0; }
+  .feedback-correct { color:var(--correct); }
+  .feedback-incorrect { color:var(--incorrect); }
+  .correct-outline { border-color:var(--correct) !important; box-shadow:0 0 20px rgba(76,219,140,0.3); }
+
+  /* ---- DRIFT ---- */
+  #drift-screen { justify-content:center; align-items:center; height:80vh; gap:16px; }
+  .drift-dot { width:16px; height:16px; background:var(--accent2); border-radius:50%; cursor:pointer; transition:transform 0.1s; }
+  .drift-dot:hover { transform:scale(1.3); }
+  .drift-text { font-size:14px; color:var(--text-dim); text-align:center; }
+
+  /* ---- PRACTICE END ---- */
+  #practice-end-screen { justify-content:center; align-items:center; height:60vh; gap:24px; text-align:center; }
+  #practice-end-screen h2 { font-family:'IBM Plex Mono',monospace; font-size:22px; }
+  #practice-end-screen p { color:var(--text-dim); font-size:15px; max-width:500px; line-height:1.6; }
+
+  /* ---- RESULTS ---- */
+  #results-screen { gap:24px; text-align:center; max-height:100vh; overflow-y:auto; padding:40px 20px; }
+  #results-screen h2 { font-family:'IBM Plex Mono',monospace; font-size:24px; font-weight:600; }
+  .results-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; width:100%; max-width:800px; }
+  .result-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:24px; text-align:left; }
+  .result-card h3 {
+    font-family:'IBM Plex Mono',monospace; font-size:14px; font-weight:600;
+    color:var(--accent); margin-bottom:12px; text-transform:uppercase; letter-spacing:1px;
+  }
+  .result-card .stat { display:flex; justify-content:space-between; padding:6px 0; font-size:14px; border-bottom:1px solid var(--border); }
+  .result-card .stat:last-child { border:none; }
+  .stat-label { color:var(--text-dim); }
+  .stat-value { font-weight:600; font-family:'IBM Plex Mono',monospace; }
+  .bonus-display {
+    font-family:'IBM Plex Mono',monospace; font-size:18px; color:var(--yellow);
+    padding:12px 24px; border:1px solid var(--yellow); border-radius:8px;
+    background:rgba(255,208,102,0.05);
+  }
+  .terminated-notice {
+    font-size:13px; color:var(--warn); padding:8px 16px;
+    border:1px solid var(--warn); border-radius:6px; background:rgba(255,92,108,0.05);
+  }
+  .progress-bar {
+    position:fixed; top:0; left:0; height:3px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    transition:width 0.3s; z-index:100;
+  }
+  @media(max-width:700px){
+    .config-grid{grid-template-columns:1fr;} .results-grid{grid-template-columns:1fr;}
+    .cue-area{gap:40px;} .outcome-area{gap:30px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="progress-bar" id="progress-bar"></div>
+
+<!-- TERMINATE BUTTON — outside #app, fixed position -->
+<button id="terminate-btn" onclick="showTerminateModal()">✕ TERMINATE</button>
+
+<!-- TERMINATE CONFIRM MODAL — outside #app -->
+<div id="terminate-modal">
+  <div class="modal-box">
+    <h3>Terminate Experiment?</h3>
+    <p>The experiment will stop immediately. All data collected so far will be saved and downloaded as a CSV file.</p>
+    <div class="modal-btns">
+      <button class="btn btn-sm" onclick="hideTerminateModal()">Cancel</button>
+      <button class="btn btn-sm btn-danger" onclick="doTerminate()">Terminate &amp; Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+
+  <!-- ===== CONFIGURATION ===== -->
+  <div id="config-screen" class="screen active">
+    <h1>Experiment Configuration</h1>
+    <p class="config-subtitle">
+      Recreation of Beesley, Nguyen, Pearson &amp; Le Pelley (2015), Experiment 1.
+      Manipulates cue predictiveness and outcome uncertainty in a compound cue associative learning task with mouse-dwell attention tracking.
+    </p>
+
+    <div class="config-grid">
+
+      <div class="config-card">
+        <h3>Timing</h3>
+        <p class="card-desc">Controls the duration of fixed trial events. These match the original paper's values by default.</p>
+        <div class="field">
+          <label>Fixation Duration (ms)</label>
+          <input type="number" id="cfg-fixation" value="1000" min="200" max="5000" step="100">
+          <div class="hint">Duration of the "+" cross before each trial. Paper: 1000 ms.</div>
+        </div>
+        <div class="field">
+          <label>Feedback Duration (ms)</label>
+          <input type="number" id="cfg-feedback" value="3000" min="500" max="10000" step="100">
+          <div class="hint">How long "Correct/Incorrect" feedback stays on screen. Paper: 3000 ms.</div>
+        </div>
+        <div class="field">
+          <label>Max Response Time (ms)</label>
+          <input type="number" id="cfg-maxrt" value="10000" min="2000" max="60000" step="1000">
+          <div class="hint">Trials slower than this are flagged (rtExcluded=1) in the CSV. Paper: 10000 ms.</div>
+        </div>
+      </div>
+
+      <div class="config-card">
+        <h3>Structure</h3>
+        <p class="card-desc">Controls the overall experiment length and incentive structure.</p>
+        <div class="field">
+          <label>Number of Blocks</label>
+          <input type="number" id="cfg-blocks" value="20" min="1" max="60" step="1">
+          <div class="hint">Each block contains one presentation of every compound (8 trials). Paper: 20 blocks = 160 trials.</div>
+        </div>
+        <div class="field">
+          <label>Number of Practice Trials</label>
+          <input type="number" id="cfg-practice" value="8" min="0" max="32" step="1">
+          <div class="hint">Unscored warm-up trials (1 block = 8 trials). Set to 0 to skip practice. Data from practice is saved separately.</div>
+        </div>
+        <div class="field">
+          <label>Bonus per Correct ($)</label>
+          <input type="number" id="cfg-bonus-correct" value="0.10" min="0" max="10" step="0.01">
+          <div class="hint">Monetary reward per correct response. Paper: $0.10 AUD.</div>
+        </div>
+        <div class="field">
+          <label>Penalty per Incorrect ($)</label>
+          <input type="number" id="cfg-bonus-incorrect" value="0.10" min="0" max="10" step="0.01">
+          <div class="hint">Monetary penalty per incorrect response. Paper: $0.10 AUD.</div>
+        </div>
+        <div class="field">
+          <label>Participant ID</label>
+          <input type="text" id="cfg-pid" value="" placeholder="e.g. P001 (auto-generated if empty)">
+          <div class="hint">Included in every row of the output CSV for easy data merging across participants.</div>
+        </div>
+      </div>
+
+      <div class="config-card full-width">
+        <h3>Compound Definitions &amp; Outcome Probabilities</h3>
+        <p class="card-desc">
+          Each compound pairs a <strong style="color:var(--text)">predictive cue</strong> (A–D) that carries information about the outcome
+          with a <strong style="color:var(--text)">nonpredictive cue</strong> (W–Z) that does not.
+          <strong style="color:var(--text)">P(o1)</strong> is the probability of Outcome 1 on each trial.
+          When P(o1) = 1.0 or 0.0 the compound is "certain" (outcome fully predicted);
+          otherwise it is "uncertain" (probabilistic outcome).
+          The paper uses 1.0/0.0 for certain and 0.7/0.3 for uncertain compounds.
+        </p>
+        <table class="compound-table">
+          <thead>
+            <tr><th>Compound</th><th>Pred. Cue</th><th>NonPred. Cue</th><th>P(o1)</th><th>Type</th></tr>
+          </thead>
+          <tbody id="compound-tbody"></tbody>
+        </table>
+      </div>
+
+    </div>
+
+    <div class="btn-row">
+      <button class="btn" onclick="resetDefaults()">Reset Defaults</button>
+      <button class="btn btn-primary" onclick="goToInstructions()">Continue →</button>
+    </div>
+  </div>
+
+  <!-- ===== INSTRUCTIONS ===== -->
+  <div id="instructions-screen" class="screen">
+    <h1>Chemical Mixing Experiment</h1>
+    <div class="instructions-box">
+      <p><strong>Welcome!</strong> In this experiment, you play the role of a scientist who has discovered a new set of chemicals that can create mutant creatures.</p>
+      <p>On each trial, you will see <strong>two chemicals</strong> (molecules) at the top of the screen. Your task is to <strong>predict which mutant creature</strong> will be created when these chemicals are mixed with a special goo substance.</p>
+      <p>After making your prediction, you will receive immediate feedback. Use this feedback to learn which chemical combinations produce which mutants.</p>
+      <p><strong>Performance bonus:</strong> You earn money for each correct prediction and lose money for each incorrect one. Try to earn as much as possible!</p>
+      <p><strong>Important:</strong> Please pay close attention to both chemicals on each trial. Move your mouse over them to examine them carefully before predicting.</p>
+      <p id="instr-practice-note" style="color:var(--yellow);"></p>
+      <p>The main experiment consists of <strong><span id="instr-trial-count"></span> trials</strong> across <strong><span id="instr-block-count"></span> blocks</strong>.</p>
+    </div>
+    <div class="btn-row">
+      <button class="btn" onclick="showScreen('config-screen')">← Back to Config</button>
+      <button class="btn btn-primary" id="instr-start-btn" onclick="beginFromInstructions()">Begin</button>
+    </div>
+  </div>
+
+  <!-- ===== DRIFT CHECK ===== -->
+  <div id="drift-screen" class="screen">
+    <p class="drift-text">Click the red dot to continue</p>
+    <div class="drift-dot" onclick="endDriftCheck()"></div>
+    <p class="drift-text" id="block-info"></p>
+    <div id="drift-phase-banner"></div>
+  </div>
+
+  <!-- ===== FIXATION ===== -->
+  <div id="fixation-screen" class="screen">
+    <div class="fixation-cross">+</div>
+  </div>
+
+  <!-- ===== TRIAL ===== -->
+  <div id="trial-screen" class="screen">
+    <div class="trial-header">
+      <div id="phase-banner"></div>
+      <div class="trial-info" id="trial-info"></div>
+    </div>
+    <div class="cue-area">
+      <div class="cue-container" id="cue-left"><canvas id="cue-left-canvas" width="360" height="280"></canvas></div>
+      <div class="cue-container" id="cue-right"><canvas id="cue-right-canvas" width="360" height="280"></canvas></div>
+    </div>
+    <div class="goo-area">
+      <svg viewBox="0 0 60 80" style="width:60px;height:80px;">
+        <path d="M20 5 L20 30 L5 65 Q3 75 15 75 L45 75 Q57 75 55 65 L40 30 L40 5 Z" fill="#1a8a4a" stroke="#2aaa5a" stroke-width="1.5"/>
+        <path d="M20 5 L40 5" stroke="#888" stroke-width="2" stroke-linecap="round"/>
+        <ellipse cx="30" cy="60" rx="15" ry="6" fill="#2aaa5a" opacity="0.4"/>
+      </svg>
+      <span style="font-size:11px;color:var(--text-dim);font-family:'IBM Plex Mono',monospace;">GOO</span>
+    </div>
+    <div class="outcome-area">
+      <div class="outcome-btn" id="outcome-0" onclick="selectOutcome(0)">
+        <canvas id="outcome-0-canvas" width="200" height="200"></canvas>
+        <span class="outcome-label">Mutant A</span>
+      </div>
+      <div class="outcome-btn" id="outcome-1" onclick="selectOutcome(1)">
+        <canvas id="outcome-1-canvas" width="200" height="200"></canvas>
+        <span class="outcome-label">Mutant B</span>
+      </div>
+    </div>
+    <div class="confirm-area">
+      <button class="btn" id="confirm-btn" onclick="confirmResponse()" style="opacity:0.3;pointer-events:none;">Confirm Prediction</button>
+    </div>
+  </div>
+
+  <!-- ===== FEEDBACK ===== -->
+  <div id="feedback-screen" class="screen">
+    <div class="trial-header">
+      <div id="fb-phase-banner"></div>
+      <div class="trial-info" id="feedback-trial-info"></div>
+    </div>
+    <div class="cue-area">
+      <div class="cue-container" id="fb-cue-left"><canvas id="fb-cue-left-canvas" width="360" height="280"></canvas></div>
+      <div class="cue-container" id="fb-cue-right"><canvas id="fb-cue-right-canvas" width="360" height="280"></canvas></div>
+    </div>
+    <div class="feedback-text" id="feedback-text"></div>
+    <div class="outcome-area">
+      <div class="outcome-btn" id="fb-outcome-0"><canvas id="fb-outcome-0-canvas" width="200" height="200"></canvas><span class="outcome-label">Mutant A</span></div>
+      <div class="outcome-btn" id="fb-outcome-1"><canvas id="fb-outcome-1-canvas" width="200" height="200"></canvas><span class="outcome-label">Mutant B</span></div>
+    </div>
+    <div style="height:50px;"></div>
+  </div>
+
+  <!-- ===== PRACTICE END ===== -->
+  <div id="practice-end-screen" class="screen">
+    <h2>Practice Complete</h2>
+    <p>Good job! You've completed the practice trials. The main experiment will now begin. From this point on, your responses will count towards your bonus.</p>
+    <p style="font-size:13px;">Note: the cue–outcome relationships are the same as during practice.</p>
+    <button class="btn btn-primary" onclick="startMainPhase()">Start Main Experiment →</button>
+  </div>
+
+  <!-- ===== RESULTS ===== -->
+  <div id="results-screen" class="screen">
+    <h2 id="results-title">Experiment Complete</h2>
+    <div id="terminated-notice" class="terminated-notice" style="display:none;"></div>
+    <div class="bonus-display" id="bonus-display"></div>
+    <div class="results-grid" id="results-grid"></div>
+    <div class="btn-row">
+      <button class="btn" onclick="manualDownloadData()">Re-download Full Data</button>
+      <button class="btn" onclick="downloadSummary()">Download Epoch Summary</button>
+      <button class="btn btn-primary" onclick="backToConfig()">← New Session</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+//  EXPERIMENT: Beesley et al. (2015) — Exp 1 Recreation
+// ============================================================
+
+const DEFAULT_COMPOUNDS = [
+  {name:'AW',pred:'A',nonpred:'W',pO1:1.0},
+  {name:'AX',pred:'A',nonpred:'X',pO1:1.0},
+  {name:'BW',pred:'B',nonpred:'W',pO1:0.0},
+  {name:'BX',pred:'B',nonpred:'X',pO1:0.0},
+  {name:'CY',pred:'C',nonpred:'Y',pO1:0.7},
+  {name:'CZ',pred:'C',nonpred:'Z',pO1:0.7},
+  {name:'DY',pred:'D',nonpred:'Y',pO1:0.3},
+  {name:'DZ',pred:'D',nonpred:'Z',pO1:0.3},
+];
+
+let CFG = {};
+let state = {
+  phase:'config', // config | practice | main | results
+  block:0, trialInBlock:0, totalTrials:0,
+  practiceTrials:0, mainTrials:0,
+  trialSequence:[], currentTrial:null, selectedOutcome:null,
+  trialStartTime:null, bonus:0,
+  practiceData:[], mainData:[],
+  dwellData:{}, lastMouseTime:null, lastMouseTarget:null,
+  terminated:false, pendingTimeout:null,
+  experimentStartTime:null, sessionId:'',
+};
+
+const CUE_DEFS = {}, OUTCOME_DEFS = {};
+
+// ============ TERMINATE MODAL (no confirm() needed) ============
+
+function showTerminateModal() {
+  document.getElementById('terminate-modal').classList.add('active');
+}
+function hideTerminateModal() {
+  document.getElementById('terminate-modal').classList.remove('active');
+}
+function doTerminate() {
+  hideTerminateModal();
+  state.terminated = true;
+  if (state.pendingTimeout) { clearTimeout(state.pendingTimeout); state.pendingTimeout = null; }
+  try { stopMouseTracking(); } catch(e) {}
+  finishExperiment(true);
+}
+
+// ============ CONFIG UI ============
+
+function initConfigUI() { renderCompoundTable(DEFAULT_COMPOUNDS); }
+
+function renderCompoundTable(compounds) {
+  const tbody = document.getElementById('compound-tbody'); tbody.innerHTML = '';
+  compounds.forEach((c,i) => {
+    const type = (c.pO1===1.0||c.pO1===0.0)?'certain':'uncertain';
+    const cls = type==='certain'?'tag-certain':'tag-uncertain';
+    tbody.innerHTML += `<tr>
+      <td>${c.name}</td><td>${c.pred}</td><td>${c.nonpred}</td>
+      <td><input type="number" id="cfg-po1-${i}" value="${c.pO1}" min="0" max="1" step="0.05" onchange="updateTag(${i})"></td>
+      <td><span id="cfg-tag-${i}" class="${cls}">${type.toUpperCase()}</span></td>
+    </tr>`;
+  });
+}
+
+function updateTag(i) {
+  const v=parseFloat(document.getElementById(`cfg-po1-${i}`).value);
+  const t=document.getElementById(`cfg-tag-${i}`);
+  if(v===1.0||v===0.0){t.textContent='CERTAIN';t.className='tag-certain';}
+  else{t.textContent='UNCERTAIN';t.className='tag-uncertain';}
+}
+
+function resetDefaults() {
+  document.getElementById('cfg-fixation').value=1000;
+  document.getElementById('cfg-feedback').value=3000;
+  document.getElementById('cfg-maxrt').value=10000;
+  document.getElementById('cfg-blocks').value=20;
+  document.getElementById('cfg-practice').value=8;
+  document.getElementById('cfg-bonus-correct').value=0.10;
+  document.getElementById('cfg-bonus-incorrect').value=0.10;
+  document.getElementById('cfg-pid').value='';
+  renderCompoundTable(DEFAULT_COMPOUNDS);
+}
+
+function readConfig() {
+  const compounds = DEFAULT_COMPOUNDS.map((c,i) => {
+    const p = parseFloat(document.getElementById(`cfg-po1-${i}`).value);
+    return {...c, pO1:p, type:(p===1.0||p===0.0)?'certain':'uncertain'};
+  });
+  CFG = {
+    numBlocks: Math.max(1,parseInt(document.getElementById('cfg-blocks').value)||20),
+    practiceTrials: Math.max(0,parseInt(document.getElementById('cfg-practice').value)||0),
+    fixationDuration: parseInt(document.getElementById('cfg-fixation').value)||1000,
+    feedbackDuration: parseInt(document.getElementById('cfg-feedback').value)||3000,
+    maxResponseTime: parseInt(document.getElementById('cfg-maxrt').value)||10000,
+    bonusPerCorrect: parseFloat(document.getElementById('cfg-bonus-correct').value)||0.10,
+    bonusPerIncorrect: parseFloat(document.getElementById('cfg-bonus-incorrect').value)||0.10,
+    participantId: document.getElementById('cfg-pid').value.trim()||('P_'+Date.now()),
+    compounds,
+    trialsPerBlock: compounds.length,
+  };
+}
+
+function goToInstructions() {
+  readConfig();
+  const mainTotal = CFG.numBlocks * CFG.trialsPerBlock;
+  document.getElementById('instr-trial-count').textContent = mainTotal;
+  document.getElementById('instr-block-count').textContent = CFG.numBlocks;
+  const pNote = document.getElementById('instr-practice-note');
+  if (CFG.practiceTrials > 0) {
+    pNote.textContent = `You will begin with ${CFG.practiceTrials} practice trials to familiarise yourself with the task. Practice trials do not affect your bonus.`;
+    document.getElementById('instr-start-btn').textContent = 'Begin Practice →';
+  } else {
+    pNote.textContent = '';
+    document.getElementById('instr-start-btn').textContent = 'Begin Experiment →';
+  }
+  showScreen('instructions-screen');
+}
+
+// ============ VISUALS ============
+
+function initVisuals() {
+  const allCues = new Set();
+  CFG.compounds.forEach(c=>{allCues.add(c.pred);allCues.add(c.nonpred);});
+  const cueNames=[...allCues];
+  const palettes=[
+    ['#e74c3c','#3498db','#2ecc71'],['#9b59b6','#e67e22','#1abc9c'],
+    ['#f39c12','#e74c3c','#3498db'],['#1abc9c','#9b59b6','#e67e22'],
+    ['#2ecc71','#f39c12','#e74c3c'],['#3498db','#1abc9c','#9b59b6'],
+    ['#e67e22','#2ecc71','#f39c12'],['#e74c3c','#f39c12','#1abc9c'],
+    ['#8e44ad','#f1c40f','#e74c3c'],['#16a085','#c0392b','#2980b9'],
+  ];
+  const counts=[3,4,5,3,4,5,3,4,5,3];
+  const patterns=['linear','triangle','square','zigzag','cross','ring','branch','star','linear','triangle'];
+  const shuf=shuffleArray(range(0,10));
+  cueNames.forEach((name,i)=>{
+    const idx=shuf[i%shuf.length];
+    CUE_DEFS[name]={label:name,colors:palettes[idx],atomCount:counts[idx],pattern:patterns[idx]};
+  });
+  const mC=[{body:'#8e44ad',eyes:'#f1c40f',spots:'#e74c3c'},{body:'#16a085',eyes:'#e74c3c',spots:'#3498db'}];
+  const sm=shuffleArray([0,1]);
+  OUTCOME_DEFS[0]=mC[sm[0]]; OUTCOME_DEFS[1]=mC[sm[1]];
+}
+
+function drawMolecule(canvas,def) {
+  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
+  const cx=w/2,cy=h/2,r=22,sp=50;
+  const pos=getMolPos(def.pattern,def.atomCount,cx,cy,sp);
+  ctx.strokeStyle='#555';ctx.lineWidth=3;
+  for(let i=0;i<pos.length-1;i++){ctx.beginPath();ctx.moveTo(pos[i].x,pos[i].y);ctx.lineTo(pos[i+1].x,pos[i+1].y);ctx.stroke();}
+  if(def.pattern==='ring'&&pos.length>2){ctx.beginPath();ctx.moveTo(pos[pos.length-1].x,pos[pos.length-1].y);ctx.lineTo(pos[0].x,pos[0].y);ctx.stroke();}
+  if(def.pattern==='cross'&&pos.length>3){ctx.beginPath();ctx.moveTo(pos[0].x,pos[0].y);ctx.lineTo(pos[2].x,pos[2].y);ctx.stroke();ctx.beginPath();ctx.moveTo(pos[1].x,pos[1].y);ctx.lineTo(pos[3].x,pos[3].y);ctx.stroke();}
+  if(def.pattern==='star'){for(let i=0;i<pos.length;i++){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(pos[i].x,pos[i].y);ctx.stroke();}}
+  pos.forEach((p,i)=>{
+    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=def.colors[i%def.colors.length];ctx.fill();
+    ctx.strokeStyle='#333';ctx.lineWidth=2;ctx.stroke();
+    ctx.beginPath();ctx.arc(p.x-6,p.y-6,r*0.35,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,0.35)';ctx.fill();
+  });
+  ctx.fillStyle='#bbb';ctx.font='11px IBM Plex Mono';ctx.textAlign='right';ctx.fillText(def.label,w-10,h-8);
+}
+
+function getMolPos(pat,cnt,cx,cy,sp){
+  const p=[];
+  switch(pat){
+    case'linear':for(let i=0;i<cnt;i++)p.push({x:cx+(i-(cnt-1)/2)*sp,y:cy});break;
+    case'triangle':p.push({x:cx,y:cy-sp*0.8},{x:cx-sp*0.7,y:cy+sp*0.5},{x:cx+sp*0.7,y:cy+sp*0.5});for(let i=3;i<cnt;i++)p.push({x:cx+(i-2)*25,y:cy});break;
+    case'square':p.push({x:cx-sp*0.6,y:cy-sp*0.6},{x:cx+sp*0.6,y:cy-sp*0.6},{x:cx+sp*0.6,y:cy+sp*0.6},{x:cx-sp*0.6,y:cy+sp*0.6});for(let i=4;i<cnt;i++)p.push({x:cx,y:cy});break;
+    case'zigzag':for(let i=0;i<cnt;i++)p.push({x:cx+(i-(cnt-1)/2)*sp*0.8,y:cy+(i%2===0?-1:1)*sp*0.5});break;
+    case'cross':p.push({x:cx,y:cy-sp},{x:cx+sp,y:cy},{x:cx,y:cy+sp},{x:cx-sp,y:cy},{x:cx,y:cy});break;
+    case'ring':for(let i=0;i<cnt;i++){const a=(i/cnt)*Math.PI*2-Math.PI/2;p.push({x:cx+Math.cos(a)*sp,y:cy+Math.sin(a)*sp});}break;
+    case'branch':p.push({x:cx,y:cy},{x:cx-sp,y:cy-sp*0.6},{x:cx+sp,y:cy-sp*0.3});for(let i=3;i<cnt;i++)p.push({x:cx+(i%2===0?-1:1)*sp*0.5,y:cy+sp*0.7});break;
+    case'star':for(let i=0;i<Math.min(cnt,5);i++){const a=(i/Math.min(cnt,5))*Math.PI*2-Math.PI/2;p.push({x:cx+Math.cos(a)*sp,y:cy+Math.sin(a)*sp});}break;
+    default:for(let i=0;i<cnt;i++)p.push({x:cx+(i-(cnt-1)/2)*sp,y:cy});
+  }
+  return p.slice(0,cnt);
+}
+
+function drawMutant(canvas,d){
+  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
+  const cx=w/2,cy=h/2+10;
+  ctx.beginPath();ctx.ellipse(cx,cy,55,65,0,0,Math.PI*2);ctx.fillStyle=d.body;ctx.fill();ctx.strokeStyle='#333';ctx.lineWidth=2;ctx.stroke();
+  [{x:cx-20,y:cy+15,r:8},{x:cx+25,y:cy+5,r:6},{x:cx-5,y:cy+30,r:7},{x:cx+15,y:cy+25,r:5}].forEach(s=>{ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fillStyle=d.spots;ctx.globalAlpha=0.5;ctx.fill();ctx.globalAlpha=1;});
+  const ey=cy-20;
+  [cx-18,cx+18].forEach(ex=>{ctx.beginPath();ctx.ellipse(ex,ey,14,16,0,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.stroke();ctx.beginPath();ctx.arc(ex+2,ey+1,7,0,Math.PI*2);ctx.fillStyle=d.eyes;ctx.fill();ctx.beginPath();ctx.arc(ex+3,ey+1,3,0,Math.PI*2);ctx.fillStyle='#111';ctx.fill();ctx.beginPath();ctx.arc(ex+5,ey-3,2,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();});
+  ctx.beginPath();ctx.arc(cx,cy+5,15,0.15*Math.PI,0.85*Math.PI);ctx.strokeStyle='#333';ctx.lineWidth=2;ctx.stroke();
+  [cx-15,cx+15].forEach((ax,i)=>{const tx=ax+(i===0?-20:20),ty=cy-75;ctx.beginPath();ctx.moveTo(ax,cy-55);ctx.quadraticCurveTo(ax+(i===0?-15:15),cy-70,tx,ty);ctx.strokeStyle=d.body;ctx.lineWidth=3;ctx.stroke();ctx.beginPath();ctx.arc(tx,ty,5,0,Math.PI*2);ctx.fillStyle=d.spots;ctx.fill();});
+  [cx-25,cx+25].forEach(fx=>{ctx.beginPath();ctx.ellipse(fx,cy+65,14,8,0,0,Math.PI*2);ctx.fillStyle=d.body;ctx.fill();ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.stroke();});
+}
+
+// ============ SEQUENCE GENERATION ============
+
+function generateBlockSequence(numBlocks, forPractice) {
+  const seq=[], compounds=CFG.compounds, nb=numBlocks;
+  // Rare trial distribution for uncertain compounds
+  const rareSets={};
+  compounds.filter(c=>c.type==='uncertain').forEach(c=>{
+    const totalRare=Math.round(nb*(1-Math.max(c.pO1,1-c.pO1)));
+    const half=Math.floor(nb/2);
+    const r1=pickRandom(range(0,half),Math.min(Math.ceil(totalRare/2),half));
+    const r2=pickRandom(range(half,nb),Math.max(0,totalRare-r1.length));
+    rareSets[c.name]=new Set([...r1,...r2]);
+  });
+  // Left/right balance
+  const predLeftSets={};
+  compounds.forEach(c=>{predLeftSets[c.name]=new Set(pickRandom(range(0,nb),Math.floor(nb/2)));});
+
+  for(let b=0;b<nb;b++){
+    const order=shuffleNoRepeat(compounds.map((_,i)=>i));
+    order.forEach(ci=>{
+      const c=compounds[ci];
+      let isO1;
+      if(c.type==='certain'){isO1=c.pO1===1.0;}
+      else{const isRare=rareSets[c.name]&&rareSets[c.name].has(b);isO1=c.pO1>=0.5?!isRare:isRare;}
+      seq.push({
+        compoundName:c.name,compoundType:c.type,
+        predictiveCue:c.pred,nonpredictiveCue:c.nonpred,
+        predOnLeft:predLeftSets[c.name].has(b),
+        correctOutcome:isO1?0:1,
+        probableOutcome:c.pO1>=0.5?0:1,
+        block:b, pO1:c.pO1,
+        isPractice:forPractice
+      });
+    });
+  }
+  return seq;
+}
+
+function shuffleNoRepeat(arr){let r,n=0;do{r=shuffleArray([...arr]);n++;if(n>1000)break;}while(r.some((v,i)=>i>0&&v===r[i-1]));return r;}
+
+// ============ MOUSE TRACKING ============
+
+function startMouseTracking(){
+  state.dwellData={};state.lastMouseTarget=null;state.lastMouseTime=performance.now();
+  document.addEventListener('mousemove',onMouseMove);
+}
+function onMouseMove(e){
+  const now=performance.now(),dt=now-state.lastMouseTime;
+  if(state.lastMouseTarget&&dt>0){state.dwellData[state.lastMouseTarget]=(state.dwellData[state.lastMouseTarget]||0)+dt;}
+  let tgt=null;
+  const lc=document.getElementById('cue-left'),rc=document.getElementById('cue-right');
+  if(lc&&isOver(e,lc))tgt='left';else if(rc&&isOver(e,rc))tgt='right';
+  state.lastMouseTarget=tgt;state.lastMouseTime=now;
+}
+function stopMouseTracking(){
+  if(state.lastMouseTarget){state.dwellData[state.lastMouseTarget]=(state.dwellData[state.lastMouseTarget]||0)+(performance.now()-state.lastMouseTime);}
+  state.lastMouseTarget=null;
+  document.removeEventListener('mousemove',onMouseMove);
+}
+function isOver(e,el){const r=el.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;}
+
+// ============ SCREENS ============
+
+function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+
+function updateProgress(){
+  const total=CFG.practiceTrials+CFG.numBlocks*CFG.trialsPerBlock;
+  const done=state.practiceData.length+state.mainData.length;
+  document.getElementById('progress-bar').style.width=(done/total)*100+'%';
+}
+
+// ============ EXPERIMENT FLOW ============
+
+function beginFromInstructions(){
+  readConfig(); initVisuals();
+  state.block=0;state.trialInBlock=0;state.totalTrials=0;
+  state.practiceTrials=0;state.mainTrials=0;
+  state.bonus=0;state.practiceData=[];state.mainData=[];
+  state.terminated=false;state.pendingTimeout=null;
+  state.experimentStartTime=Date.now();
+  state.sessionId='S_'+Date.now();
+
+  drawMutant(document.getElementById('outcome-0-canvas'),OUTCOME_DEFS[0]);
+  drawMutant(document.getElementById('outcome-1-canvas'),OUTCOME_DEFS[1]);
+  drawMutant(document.getElementById('fb-outcome-0-canvas'),OUTCOME_DEFS[0]);
+  drawMutant(document.getElementById('fb-outcome-1-canvas'),OUTCOME_DEFS[1]);
+
+  document.getElementById('terminate-btn').style.display='block';
+
+  if(CFG.practiceTrials>0){
+    state.phase='practice';
+    const practiceBlocks=Math.ceil(CFG.practiceTrials/CFG.trialsPerBlock);
+    state.trialSequence=generateBlockSequence(practiceBlocks,true).slice(0,CFG.practiceTrials);
+    state.block=0;state.trialInBlock=0;state.totalTrials=0;
+    showDriftCheck();
+  } else {
+    startMainPhase();
+  }
+}
+
+function startMainPhase(){
+  state.phase='main';
+  state.trialSequence=generateBlockSequence(CFG.numBlocks,false);
+  state.block=0;state.trialInBlock=0;state.totalTrials=0;state.mainTrials=0;
+  showDriftCheck();
+}
+
+function showDriftCheck(){
+  const isPractice=state.phase==='practice';
+  let info='';
+  if(state.block>0||state.totalTrials>0){
+    if(isPractice) info=`Practice: ${state.totalTrials} of ${state.trialSequence.length} trials done`;
+    else info=`Block ${state.block} of ${CFG.numBlocks} complete`;
+  }
+  document.getElementById('block-info').textContent=info;
+  const banner=document.getElementById('drift-phase-banner');
+  banner.innerHTML=isPractice?'<div class="practice-banner">Practice Phase</div>':'';
+  showScreen('drift-screen');
+}
+
+function endDriftCheck(){showFixation();}
+
+function showFixation(){
+  showScreen('fixation-screen');
+  state.pendingTimeout=setTimeout(()=>{if(!state.terminated)startTrial();},CFG.fixationDuration);
+}
+
+function startTrial(){
+  if(state.terminated)return;
+  const trial=state.trialSequence[state.totalTrials];
+  state.currentTrial=trial;state.selectedOutcome=null;
+
+  const isPractice=state.phase==='practice';
+  const totalInPhase=state.trialSequence.length;
+  const numInPhase=state.totalTrials+1;
+
+  // Phase banner
+  const banner=document.getElementById('phase-banner');
+  banner.innerHTML=isPractice?'<div class="practice-banner">Practice</div>':'';
+  const fbBanner=document.getElementById('fb-phase-banner');
+  fbBanner.innerHTML=isPractice?'<div class="practice-banner">Practice</div>':'';
+
+  // Trial info
+  const infoStr=isPractice
+    ?`Practice ${numInPhase}/${totalInPhase}`
+    :`Trial ${numInPhase}/${totalInPhase}  |  Block ${state.block+1}/${CFG.numBlocks}  |  Bonus: $${state.bonus.toFixed(2)}`;
+  document.getElementById('trial-info').textContent=infoStr;
+
+  const lCue=trial.predOnLeft?trial.predictiveCue:trial.nonpredictiveCue;
+  const rCue=trial.predOnLeft?trial.nonpredictiveCue:trial.predictiveCue;
+  drawMolecule(document.getElementById('cue-left-canvas'),CUE_DEFS[lCue]);
+  drawMolecule(document.getElementById('cue-right-canvas'),CUE_DEFS[rCue]);
+
+  document.getElementById('outcome-0').classList.remove('selected');
+  document.getElementById('outcome-1').classList.remove('selected');
+  document.getElementById('confirm-btn').style.opacity='0.3';
+  document.getElementById('confirm-btn').style.pointerEvents='none';
+  document.getElementById('cue-left').style.borderColor='transparent';
+  document.getElementById('cue-right').style.borderColor='transparent';
+
+  showScreen('trial-screen');
+  state.trialStartTime=performance.now();
+  startMouseTracking();updateProgress();
+}
+
+function selectOutcome(idx){
+  state.selectedOutcome=idx;
+  document.getElementById('outcome-0').classList.toggle('selected',idx===0);
+  document.getElementById('outcome-1').classList.toggle('selected',idx===1);
+  document.getElementById('confirm-btn').style.opacity='1';
+  document.getElementById('confirm-btn').style.pointerEvents='auto';
+}
+
+function confirmResponse(){
+  if(state.selectedOutcome===null)return;
+  const rt=performance.now()-state.trialStartTime;
+  stopMouseTracking();
+
+  const trial=state.currentTrial;
+  const correct=state.selectedOutcome===trial.correctOutcome;
+  const probable=state.selectedOutcome===trial.probableOutcome;
+  const isPractice=state.phase==='practice';
+
+  if(!isPractice) state.bonus+=correct?CFG.bonusPerCorrect:-CFG.bonusPerIncorrect;
+
+  const lD=state.dwellData['left']||0, rD=state.dwellData['right']||0;
+  const predD=trial.predOnLeft?lD:rD, npD=trial.predOnLeft?rD:lD;
+  const totalCueDwell=predD+npD;
+
+  // Epoch (5 blocks each, 1-indexed)
+  const epoch=isPractice?0:Math.floor(trial.block/5)+1;
+
+  const row={
+    // Session metadata
+    sessionId: state.sessionId,
+    participantId: CFG.participantId,
+    experimentTimestamp: new Date(state.experimentStartTime).toISOString(),
+    phase: isPractice?'practice':'main',
+
+    // Trial identifiers
+    globalTrialNum: state.practiceData.length+state.mainData.length+1,
+    phaseTrialNum: isPractice?state.practiceTrials+1:state.mainTrials+1,
+    block: isPractice?state.block+1:trial.block+1,
+    trialInBlock: state.trialInBlock+1,
+    epoch: epoch,
+
+    // Stimulus information
+    compound: trial.compoundName,
+    compoundType: trial.compoundType,
+    predictiveCue: trial.predictiveCue,
+    nonpredictiveCue: trial.nonpredictiveCue,
+    leftCue: trial.predOnLeft?trial.predictiveCue:trial.nonpredictiveCue,
+    rightCue: trial.predOnLeft?trial.nonpredictiveCue:trial.predictiveCue,
+    predOnLeft: trial.predOnLeft?1:0,
+    pO1: trial.pO1,
+    pO2: +(1-trial.pO1).toFixed(2),
+
+    // Outcome information
+    correctOutcome: trial.correctOutcome,
+    probableOutcome: trial.probableOutcome,
+    isRareTrial: trial.correctOutcome!==trial.probableOutcome?1:0,
+
+    // Response
+    selectedOutcome: state.selectedOutcome,
+    correct: correct?1:0,
+    probableResponse: probable?1:0,
+
+    // Timing
+    rt_ms: Math.round(rt),
+    rtExcluded: rt>CFG.maxResponseTime?1:0,
+
+    // Attention (mouse dwell)
+    predDwell_ms: Math.round(predD),
+    nonpredDwell_ms: Math.round(npD),
+    leftDwell_ms: Math.round(lD),
+    rightDwell_ms: Math.round(rD),
+    totalCueDwell_ms: Math.round(totalCueDwell),
+    predPropOfRT: rt>0?+(predD/rt).toFixed(6):'',
+    nonpredPropOfRT: rt>0?+(npD/rt).toFixed(6):'',
+    predPropOfCueDwell: totalCueDwell>0?+(predD/totalCueDwell).toFixed(6):'',
+    nonpredPropOfCueDwell: totalCueDwell>0?+(npD/totalCueDwell).toFixed(6):'',
+    dwellDifference_ms: Math.round(predD-npD),
+
+    // Running bonus (main phase only)
+    runningBonus: isPractice?'':+state.bonus.toFixed(2),
+
+    // Config snapshot
+    cfg_fixationDuration: CFG.fixationDuration,
+    cfg_feedbackDuration: CFG.feedbackDuration,
+    cfg_maxResponseTime: CFG.maxResponseTime,
+    cfg_numBlocks: CFG.numBlocks,
+    cfg_practiceTrials: CFG.practiceTrials,
+    cfg_bonusCorrect: CFG.bonusPerCorrect,
+    cfg_bonusIncorrect: CFG.bonusPerIncorrect,
+  };
+
+  if(isPractice){state.practiceData.push(row);state.practiceTrials++;}
+  else{state.mainData.push(row);state.mainTrials++;}
+
+  showFeedback(correct,trial);
+}
+
+function showFeedback(correct,trial){
+  const isPractice=state.phase==='practice';
+  const infoStr=isPractice
+    ?`Practice ${state.totalTrials+1}/${state.trialSequence.length}`
+    :`Trial ${state.totalTrials+1}/${state.trialSequence.length}  |  Block ${state.block+1}/${CFG.numBlocks}  |  Bonus: $${state.bonus.toFixed(2)}`;
+  document.getElementById('feedback-trial-info').textContent=infoStr;
+
+  const lCue=trial.predOnLeft?trial.predictiveCue:trial.nonpredictiveCue;
+  const rCue=trial.predOnLeft?trial.nonpredictiveCue:trial.predictiveCue;
+  drawMolecule(document.getElementById('fb-cue-left-canvas'),CUE_DEFS[lCue]);
+  drawMolecule(document.getElementById('fb-cue-right-canvas'),CUE_DEFS[rCue]);
+  document.getElementById('fb-cue-left').style.borderColor='transparent';
+  document.getElementById('fb-cue-right').style.borderColor='transparent';
+
+  const fb=document.getElementById('feedback-text');
+  if(correct){fb.textContent=isPractice?'Correct!':`Correct! +$${CFG.bonusPerCorrect.toFixed(2)}`;fb.className='feedback-text feedback-correct';}
+  else{fb.textContent=isPractice?'Incorrect':`Incorrect −$${CFG.bonusPerIncorrect.toFixed(2)}`;fb.className='feedback-text feedback-incorrect';}
+
+  document.getElementById('fb-outcome-0').classList.remove('correct-outline');
+  document.getElementById('fb-outcome-1').classList.remove('correct-outline');
+  document.getElementById(`fb-outcome-${trial.correctOutcome}`).classList.add('correct-outline');
+
+  showScreen('feedback-screen');
+  state.pendingTimeout=setTimeout(()=>{if(!state.terminated)advanceTrial();},CFG.feedbackDuration);
+}
+
+function advanceTrial(){
+  state.totalTrials++;state.trialInBlock++;
+
+  if(state.trialInBlock>=CFG.trialsPerBlock){
+    state.block++;state.trialInBlock=0;
+  }
+
+  // Check if current phase is done
+  if(state.totalTrials>=state.trialSequence.length){
+    if(state.phase==='practice'){
+      showScreen('practice-end-screen');
+      return;
+    } else {
+      finishExperiment(false);
+      return;
+    }
+  }
+
+  // Drift check at block boundaries (every trialsPerBlock trials)
+  if(state.totalTrials%CFG.trialsPerBlock===0){
+    showDriftCheck();
+  } else {
+    showFixation();
+  }
+}
+
+// ============ FINISH ============
+
+function finishExperiment(wasTerminated){
+  document.getElementById('terminate-btn').style.display='none';
+  updateProgress();
+
+  const allData=[...state.practiceData,...state.mainData];
+  const mainCount=state.mainData.length;
+  const totalPlanned=CFG.numBlocks*CFG.trialsPerBlock;
+
+  if(wasTerminated){
+    document.getElementById('results-title').textContent='Experiment Terminated';
+    const notice=document.getElementById('terminated-notice');
+    notice.style.display='block';
+    notice.textContent=`Session ended early: ${mainCount} of ${totalPlanned} main trials completed. ${state.practiceData.length} practice trials completed. All collected data has been saved.`;
+  }else{
+    document.getElementById('results-title').textContent='Experiment Complete';
+    document.getElementById('terminated-notice').style.display='none';
+  }
+
+  document.getElementById('bonus-display').textContent=`Total Bonus: $${Math.max(0,state.bonus).toFixed(2)}`;
+  buildResultsGrid();
+  showScreen('results-screen');
+
+  // Auto-download
+  const prefix=wasTerminated?'PARTIAL_':'';
+  const ts=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+  if(allData.length>0) downloadCSVFromRows(allData,`${prefix}data_${CFG.participantId}_${ts}.csv`);
+}
+
+function buildResultsGrid(){
+  const grid=document.getElementById('results-grid');grid.innerHTML='';
+  const d=state.mainData;
+  if(!d.length){grid.innerHTML='<p style="color:var(--text-dim)">No main-phase data collected.</p>';return;}
+  const cert=d.filter(r=>r.compoundType==='certain'), unc=d.filter(r=>r.compoundType==='uncertain');
+  addCard(grid,'Response Accuracy',[
+    ['Certain',pct(cert.map(r=>r.probableResponse))],
+    ['Uncertain',pct(unc.map(r=>r.probableResponse))],
+    ['Overall correct',pct(d.map(r=>r.correct))],
+  ]);
+  addCard(grid,'Dwell Time (ms)',[
+    ['Certain – Pred',ms(cert.map(r=>r.predDwell_ms))],
+    ['Certain – NonPred',ms(cert.map(r=>r.nonpredDwell_ms))],
+    ['Uncertain – Pred',ms(unc.map(r=>r.predDwell_ms))],
+    ['Uncertain – NonPred',ms(unc.map(r=>r.nonpredDwell_ms))],
+  ]);
+  addCard(grid,'Proportional Dwell (of RT)',[
+    ['Certain – Pred',pct(cert.map(r=>r.predPropOfRT))],
+    ['Certain – NonPred',pct(cert.map(r=>r.nonpredPropOfRT))],
+    ['Uncertain – Pred',pct(unc.map(r=>r.predPropOfRT))],
+    ['Uncertain – NonPred',pct(unc.map(r=>r.nonpredPropOfRT))],
+  ]);
+  addCard(grid,'Response Time',[
+    ['Certain',ms(cert.map(r=>r.rt_ms))],
+    ['Uncertain',ms(unc.map(r=>r.rt_ms))],
+    ['Overall',ms(d.map(r=>r.rt_ms))],
+    ['Main trials',d.length+''],
+    ['Practice trials',state.practiceData.length+''],
+  ]);
+}
+
+function addCard(c,title,stats){
+  const el=document.createElement('div');el.className='result-card';
+  el.innerHTML=`<h3>${title}</h3>`+stats.map(([l,v])=>`<div class="stat"><span class="stat-label">${l}</span><span class="stat-value">${v}</span></div>`).join('');
+  c.appendChild(el);
+}
+
+// ============ CSV EXPORT ============
+
+function downloadCSVFromRows(rows,filename){
+  if(!rows.length)return;
+  const hdr=Object.keys(rows[0]);
+  const csv=[hdr.join(','),...rows.map(r=>hdr.map(h=>{
+    let v=r[h]; if(typeof v==='string'&&v.includes(','))v=`"${v}"`; return v;
+  }).join(','))].join('\n');
+  triggerDL(csv,filename);
+}
+
+function manualDownloadData(){
+  const all=[...state.practiceData,...state.mainData];
+  if(!all.length)return;
+  const ts=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+  downloadCSVFromRows(all,`data_${CFG.participantId}_${ts}.csv`);
+}
+
+function downloadSummary(){
+  const d=state.mainData;if(!d.length)return;
+  const bpe=5,maxB=Math.max(...d.map(r=>r.block)),ne=Math.ceil(maxB/bpe);
+  const rows=[];
+  for(let e=1;e<=ne;e++){
+    const s=(e-1)*bpe+1,en=e*bpe;
+    const ed=d.filter(r=>r.block>=s&&r.block<=en);
+    ['certain','uncertain'].forEach(type=>{
+      const t=ed.filter(r=>r.compoundType===type);if(!t.length)return;
+      rows.push({
+        participantId:CFG.participantId,sessionId:state.sessionId,
+        epoch:e,compoundType:type,
+        nTrials:t.length,
+        probableResponseRate:mean(t.map(r=>r.probableResponse)).toFixed(4),
+        accuracyRate:mean(t.map(r=>r.correct)).toFixed(4),
+        meanPredDwell_ms:Math.round(mean(t.map(r=>r.predDwell_ms))),
+        meanNonpredDwell_ms:Math.round(mean(t.map(r=>r.nonpredDwell_ms))),
+        meanPredPropOfRT:mean(t.map(r=>r.predPropOfRT)).toFixed(4),
+        meanNonpredPropOfRT:mean(t.map(r=>r.nonpredPropOfRT)).toFixed(4),
+        meanPredPropOfCueDwell:mean(t.map(r=>r.predPropOfCueDwell)).toFixed(4),
+        meanDwellDifference_ms:Math.round(mean(t.map(r=>r.dwellDifference_ms))),
+        meanRT_ms:Math.round(mean(t.map(r=>r.rt_ms))),
+      });
+    });
+  }
+  if(!rows.length)return;
+  const ts=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+  downloadCSVFromRows(rows,`summary_${CFG.participantId}_${ts}.csv`);
+}
+
+function triggerDL(csv,fn){
+  const b=new Blob([csv],{type:'text/csv'});const u=URL.createObjectURL(b);
+  const a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(u);
+}
+
+function backToConfig(){
+  document.getElementById('terminate-btn').style.display='none';
+  document.getElementById('progress-bar').style.width='0%';
+  showScreen('config-screen');
+}
+
+// ============ UTILITIES ============
+
+function shuffleArray(a){const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;}
+function pickRandom(a,n){return shuffleArray(a).slice(0,Math.max(0,n));}
+function range(s,e){return Array.from({length:e-s},(_,i)=>i+s);}
+function mean(a){if(!a.length)return 0;return a.reduce((s,v)=>s+(+v||0),0)/a.length;}
+function pct(a){return(mean(a)*100).toFixed(1)+'%';}
+function ms(a){return Math.round(mean(a))+' ms';}
+
+// ============ INIT ============
+initConfigUI();
+</script>
+</body>
+</html>
